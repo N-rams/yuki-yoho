@@ -95,6 +95,12 @@ main{max-width:1100px;margin:auto;padding:14px 16px 40px}
 .links a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:8px;background:var(--panel);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:14px}
 .links a b{color:var(--ac)}
 #v-detail .pf{color:var(--dim);font-size:13px}
+.obs{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--snow);border-radius:10px;padding:10px 12px;margin:0 0 10px}
+.obs small{display:block;color:var(--dim);font-size:12px}
+.obs b{font-size:30px;color:var(--snow)}.obs i{font-style:normal;color:var(--dim);margin-left:2px}
+.obs .n24{margin-left:12px;color:var(--ink);font-size:14px}
+.obs p{margin:4px 0 0;color:var(--dim);font-size:12px}
+.obs.none{color:var(--dim);font-size:12px;border-left-color:var(--line)}
 .seg{display:inline-flex;margin-left:auto}
 .seg button{border-radius:0}
 .seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
@@ -149,7 +155,7 @@ table.fc{border-collapse:collapse;font-size:12px;white-space:nowrap}
 /* ===== スキー場データ（resorts.js から読む。全国の営業中スキー場） ===== */
 const PREFS="北海道,青森,岩手,宮城,秋田,山形,福島,茨城,栃木,群馬,埼玉,千葉,東京,神奈川,新潟,富山,石川,福井,山梨,長野,岐阜,静岡,愛知,三重,滋賀,京都,大阪,兵庫,奈良,和歌山,鳥取,島根,岡山,広島,山口,徳島,香川,愛媛,高知,福岡,佐賀,長崎,熊本,大分,宮崎,鹿児島,沖縄".split(",");
 const areaOf=p=>p===1?"北海道":p<=7?"東北":p<=14?"関東":(p===15||p===19||p===20)?"甲信越":p<=18?"北陸":p<=24?"東海":p<=30?"関西":p<=35?"中国":p<=39?"四国":"九州";
-const R=(window.RESORTS||"").trim().split("\n").map((l,i)=>{const a=l.split("|"),p=+a[1];return {id:i,name:a[0],p,pref:PREFS[p-1],area:areaOf(p),lat:+a[2],lon:+a[3],top:+a[4],base:+a[5]}});
+const R=(window.RESORTS||"").trim().split("\n").map((l,i)=>{const a=l.split("|"),p=+a[1];return {id:i,name:a[0],p,pref:PREFS[p-1],area:areaOf(p),lat:+a[2],lon:+a[3],top:+a[4],base:+a[5],site:a[6]||""}});
 const AREAS=["すべて","北海道","東北","関東","甲信越","北陸","東海","関西","中国","四国","九州"].filter(a=>a==="すべて"||R.some(r=>r.area===a));
 const API="https://api.open-meteo.com/v1/forecast";
 const $=id=>document.getElementById(id);
@@ -158,7 +164,7 @@ const DEMO=location.hash==="#demo";
 
 /* ===== 保存（このブラウザだけ） ===== */
 const store={get(k,d){try{return JSON.parse(localStorage.getItem("yy_"+k))??d}catch{return d}},set(k,v){try{localStorage.setItem("yy_"+k,JSON.stringify(v))}catch{}}};
-try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&/^yy_(c_rank$|favs$|c_d\d)/.test(k))localStorage.removeItem(k)}}catch{}
+try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&/^yy_(c_rank$|c_rank3$|favs$|c_d\d)/.test(k))localStorage.removeItem(k)}}catch{}
 function prune(){try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith("yy_c_d")){const v=JSON.parse(localStorage.getItem(k));if(!v||Date.now()-v.t>TTL)localStorage.removeItem(k)}}}catch{}}
 let favs=store.get("favs2",[]),prefSel="",query="",area=store.get("area","すべて"),sortKey=store.get("sort","d7"),elev=store.get("elev","top");
 const TTL=60*60*1000; // 詳細は1時間キャッシュを使う
@@ -173,7 +179,7 @@ try{const r=await fetch(url);if(!r.ok)throw Error(r.status);const d=await r.json
 catch(e){if(c)return {...c,old:true};throw e}
 }
 async function getRank(){
-const c=store.get("c_rank3",null);
+const c=store.get("c_rank4",null);
 if(c&&Date.now()-c.t<RTTL&&c.d.length===R.length)return c;
 if(DEMO)return {t:Date.now(),d:demo("rank")};
 try{const out=[];
@@ -183,7 +189,7 @@ const q=new URLSearchParams({latitude:part.map(r=>r.lat).join(","),longitude:par
 const r=await fetch(API+"?"+q);if(!r.ok)throw Error(r.status);const d=await r.json();
 out.push(...(Array.isArray(d)?d:[d]).map(x=>(x.daily?.snowfall_sum||[]).map(v=>v==null?0:Math.round(v*10)/10)));
 if(i+100<R.length)await new Promise(ok=>setTimeout(ok,1200))}
-const v={t:Date.now(),d:out};store.set("c_rank3",v);return v}
+const v={t:Date.now(),d:out};store.set("c_rank4",v);return v}
 catch(e){if(c)return {...c,old:true};throw e}
 }
 function detailURL(r,e){
@@ -191,9 +197,24 @@ const q=new URLSearchParams({latitude:r.lat,longitude:r.lon,elevation:e==="top"?
 hourly:"snowfall,rain,temperature_2m,wind_speed_10m,wind_direction_10m,freezing_level_height,weather_code,visibility,cloud_cover,snow_depth",
 daily:"snowfall_sum,rain_sum,temperature_2m_max,temperature_2m_min",forecast_days:16,timezone:"Asia/Tokyo",wind_speed_unit:"ms"});return API+"?"+q}
 
+/* ===== 実測の積雪（気象庁アメダス。GitHubの自動実行が1時間ごとに snow.json を更新） ===== */
+let SNOW=null;
+async function loadSnow(){
+if(DEMO){SNOW={t:"2026-12-18T06:00:00+09:00",s:Object.fromEntries(R.filter((_,i)=>i%3===0).map((r,i)=>[i,[r.name.slice(0,3)+"（観測所）",r.lat+.03,r.lon+.02,r.base,Math.round(20+(i*37)%180),(i*7)%15]]))};return}
+try{const r=await fetch("snow.json?"+Math.floor(Date.now()/6e5));if(r.ok)SNOW=await r.json()}catch{}
+}
+const km=(a,b,c,d)=>{const R6=6371,t=Math.PI/180,x=Math.sin((c-a)*t/2)**2+Math.cos(a*t)*Math.cos(c*t)*Math.sin((d-b)*t/2)**2;return 2*R6*Math.asin(Math.sqrt(x))};
+const obsCache={};
+function obsFor(r){ // いちばん近い積雪計（25km以内）
+if(!SNOW)return null;if(r.name in obsCache)return obsCache[r.name];
+let best=null;for(const v of Object.values(SNOW.s)){const d=km(r.lat,r.lon,v[1],v[2]);if(d<=25&&(!best||d<best.d))best={name:v[0],alt:v[3],cm:v[4],n24:v[5],d}}
+return obsCache[r.name]=best;
+}
+const obsTime=()=>{if(!SNOW)return"";const t=SNOW.t;return `${+t.slice(5,7)}/${+t.slice(8,10)} ${+t.slice(11,13)}時`}; // 日本時間の文字列から
+
 /* ===== ランキング ===== */
 let rankData=null;
-const SORTS=[["d3","3日"],["d7","7日"],["d14","14日"],["w2","8〜14日目"]];
+const SORTS=[["d3","3日"],["d7","7日"],["d14","14日"],["w2","8〜14日目"],["obs","今の積雪"]];
 function sums(sf){const s=(a,b)=>sf.slice(a,b).reduce((x,y)=>x+(y||0),0);return {d3:s(0,3),d7:s(0,7),d14:s(0,14),w2:s(7,14)}}
 function chips(el,list,cur,fn){$(el).innerHTML=list.map(([k,l])=>`<button aria-pressed="${k===cur}" data-k="${esc(k)}">${esc(l)}</button>`).join("");
 $(el).onclick=e=>{const b=e.target.closest("button");if(b)fn(b.dataset.k)}}
@@ -204,16 +225,17 @@ const ps=[...new Set(R.filter(r=>area==="すべて"||r.area===area).map(r=>r.pre
 $("pref").innerHTML=`<option value="">都道府県：すべて</option>`+ps.map(p=>`<option${p===prefSel?" selected":""}>${esc(p)}</option>`).join("");
 }
 function redraw(){if(!$("v-rank").hidden)drawRank();if(!$("v-list").hidden)drawList()}
+const isObsSort=()=>sortKey==="obs";
 function drawRank(){
 chips("sorts",SORTS,sortKey,k=>{sortKey=k;store.set("sort",k);drawRank()});
 if(!rankData)return;
-let rows=R.filter(match).map(r=>({r,...sums(rankData.d[r.id]||[])}));
+let rows=R.filter(match).map(r=>{const o=obsFor(r);return {r,o,obs:o?o.cm:-1,...sums(rankData.d[r.id]||[])}});
 rows.sort((a,b)=>b[sortKey]-a[sortKey]);
-$("rcnt").textContent=`${rows.length}か所`+(rows.length>150?"（上位150か所を表示）":"");
+$("rcnt").textContent=`${rows.length}か所`+(rows.length>150?"（上位150か所を表示）":"")+(isObsSort()&&SNOW?`・積雪は${obsTime()}の気象庁アメダス（近くの観測所）`:"");
 rows=rows.slice(0,150);
-const max=Math.max(1,...rows.map(x=>x[sortKey]));
+const max=Math.max(1,...rows.map(x=>x[sortKey]));const isObs=sortKey==="obs";
 const lbl=SORTS.find(s=>s[0]===sortKey)[1];
-$("ranklist").innerHTML=rows.length?rows.map((x,i)=>`<button class="row" data-id="${x.r.id}"><span class="n num">${i+1}</span><span class="nm"><b>${esc(x.r.name)}</b><small>${esc(x.r.pref)}・山頂${x.r.top}m</small><div class="bar" style="width:${x[sortKey]/max*100}%"></div></span><span class="v num">${Math.round(x.d3)}<small>3日cm</small></span><span class="v num" style="color:var(--snow)">${Math.round(x[sortKey==="d3"?"d7":sortKey])}<small>${sortKey==="d3"?"7日":lbl}cm</small></span></button>`).join(""):`<div class="msg">見つかりませんでした。</div>`;
+$("ranklist").innerHTML=rows.length?rows.map((x,i)=>`<button class="row" data-id="${x.r.id}"><span class="n num">${i+1}</span><span class="nm"><b>${esc(x.r.name)}</b><small>${esc(x.r.pref)}・山頂${x.r.top}m${x.o?`・積雪${x.o.cm}cm`:""}</small><div class="bar" style="width:${Math.max(0,x[sortKey])/max*100}%"></div></span><span class="v num">${Math.round(x.d3)}<small>3日cm</small></span><span class="v num" style="color:var(--snow)">${isObs?(x.o?x.o.cm:"-"):Math.round(x[sortKey==="d3"?"d7":sortKey])}<small>${isObs?"積雪cm":(sortKey==="d3"?"7日":lbl)+"cm"}</small></span></button>`).join(""):`<div class="msg">見つかりませんでした。</div>`;
 }
 function listRows(list){return list.map(r=>`<button class="row" data-id="${r.id}" style="grid-template-columns:minmax(0,1fr) auto"><span class="nm"><b>${esc(r.name)}</b><small>${esc(r.pref)}・${r.base}〜${r.top}m</small></span><span class="v" style="color:${favs.includes(r.name)?"var(--warn)":"var(--dim)"}">${favs.includes(r.name)?"★":"›"}</span></button>`).join("")}
 function drawList(){const l=R.filter(match);$("lcnt").textContent=`${l.length}か所`;$("alllist").innerHTML=l.length?listRows(l):`<div class="msg">見つかりませんでした。</div>`}
@@ -254,7 +276,8 @@ const ago=Math.round((Date.now()-res.t)/60000);
 $("upd").textContent=(DEMO?"サンプル表示・":"")+(res.old?"オフライン・":"")+(ago<1?"今更新":`${ago}分前の予報`);
 const row=(label,f)=>`<tr><th scope="row">${label}</th>${blocks.map(b=>`<td class="${b.j===0?"d0":""}">${f(b)}</td>`).join("")}</tr>`;
 $("v-detail").innerHTML=`<div class="top"><button class="back" id="back">‹ 戻る</button><h2>${esc(r.name)} <span class="pf">${esc(r.pref)}</span></h2><button class="fav" id="fav" aria-pressed="${favs.includes(r.name)}">${favs.includes(r.name)?"★ お気に入り":"☆ お気に入り"}</button><div class="seg"><button data-e="top" aria-pressed="${elev==="top"}">山頂 ${r.top}m</button><button data-e="base" aria-pressed="${elev==="base"}">山麓 ${r.base}m</button></div></div>
-<div class="links"><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.name+" "+r.pref)}" target="_blank" rel="noopener"><b>📍</b>Googleマップで開く</a><a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(r.name+" "+r.pref)}" target="_blank" rel="noopener"><b>🚗</b>ルート案内</a></div>
+<div class="links">${r.site?`<a href="${esc(r.site)}" target="_blank" rel="noopener"><b>🏠</b>公式サイト</a>`:`<a href="https://www.google.com/search?q=${encodeURIComponent(r.name+" "+r.pref+" 公式")}" target="_blank" rel="noopener"><b>🔎</b>公式サイトを探す</a>`}<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.name+" "+r.pref)}" target="_blank" rel="noopener"><b>📍</b>Googleマップで開く</a><a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(r.name+" "+r.pref)}" target="_blank" rel="noopener"><b>🚗</b>ルート案内</a></div>
+${obsBox(r)}
 <div class="sum">${[["今後3日",s.d3],["今後7日",s.d7],["今後14日",s.d14],["8〜14日目",s.w2]].map(([l,v])=>`<div><small>${l}の降雪</small><b class="num">${Math.round(v)}</b><i>cm</i></div>`).join("")}</div>
 ${scene(Math.min(selDay,n-1),dy,h,idx,days)}
 <div class="chart" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${days.map((m,i)=>{const sv=sf[i]||0,rv=rn[i]||0;return `<div data-i="${i}" class="${m.we?"wk":""}${i===selDay?" sel":""}"><em class="num">${sv>=1?Math.round(sv):""}</em>${rv>=1?`<span class="r" style="height:${rv/1.5/mx*100}%" title="雨 ${rv}mm"></span>`:""}<span style="height:${sv/mx*100}%"></span><u>${i===0?m.t:m.s}<br>${m.w}</u></div>`}).join("")}</div>
@@ -271,7 +294,7 @@ ${row("風 m/s",b=>`<span class="num" style="${b.wind>=10?"color:var(--warn);fon
 ${row("凍結高度 m",b=>`<span class="num" style="color:${b.frz<=r.base?"var(--snow)":b.frz>=r.top?"var(--warn)":"var(--ink)"}">${Math.round(b.frz/50)*50}</span>`)}
 </tbody></table></div>
 <p class="hint">凍結高度（0℃になる高さ）が山麓より下なら全体が雪、山頂より上なら雨の心配あり。風10m/s以上はリフト運休に注意。8日目以降は外れやすいです。</p>
-<p class="src">気象データ：<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>（CC BY 4.0）／スキー場データ：OpenSkiMap / © OpenStreetMap contributors（ODbL）。位置と標高は地図データからの目安です。</p>`;
+<p class="src">気象データ：<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>（CC BY 4.0）／実測の積雪：気象庁アメダス（気象庁ホームページより作成）／スキー場データ：OpenSkiMap / © OpenStreetMap contributors（ODbL）。位置と標高は地図データからの目安です。</p>`;
 $("back").onclick=()=>show(last);
 document.querySelectorAll(".chart div[data-i]").forEach(c=>c.onclick=()=>{selDay=+c.dataset.i;drawDetail(res)});
 $("dprev").onclick=()=>{if(selDay>0){selDay--;drawDetail(res)}};
@@ -280,6 +303,10 @@ $("hc").onchange=e=>{const v=Math.round(+e.target.value);if(v>=80&&v<=230){hc=v;
 $("fav").onclick=()=>{favs=favs.includes(r.name)?favs.filter(x=>x!==r.name):[...favs,r.name];store.set("favs2",favs);drawDetail(res)};
 document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{elev=b.dataset.e;store.set("elev",elev);openDetail(r.id,true)});
 }
+function obsBox(r){const o=obsFor(r);
+if(!o)return SNOW?`<p class="obs none">近く（25km以内）に積雪を測っている観測所がありません。</p>`:"";
+return `<div class="obs"><div><small>いまの積雪（実測・${obsTime()}）</small><b class="num">${o.cm}</b><i>cm</i>${o.n24?`<span class="n24 num">24時間で+${o.n24}cm</span>`:""}</div>
+<p>気象庁アメダス「${esc(o.name)}」標高${o.alt}m・ここから約${Math.round(o.d)}km。ふもとの町で測った値なので、ゲレンデ上部はもっと多いことが多いです。正確な値は公式サイトで。</p></div>`}
 /* ===== ゲレンデのようす（棒人形・視界・空） ===== */
 function scene(k,dy,h,idx,days){
 const day=dy.time[k],hs=[];
@@ -343,6 +370,7 @@ if(e.target.id==="retry")location.reload();if(e.target.id==="demo"){location.has
 
 async function loadRank(){
 drawFilters();drawRank();
+loadSnow().then(()=>{if(SNOW){redraw();if(!$("v-detail").hidden&&cur)openDetail(cur.id,true)}});
 $("q").oninput=e=>{query=e.target.value.trim();redraw()};
 $("pref").onchange=e=>{prefSel=e.target.value;redraw()};
 try{rankData=await getRank();const ago=Math.round((Date.now()-rankData.t)/60000);
